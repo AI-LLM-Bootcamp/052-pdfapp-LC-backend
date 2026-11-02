@@ -18,6 +18,14 @@ from langchain.tools import tool
 from langchain.agents import create_agent
 from langchain.messages import HumanMessage
 
+# gpt-6-luna update: gpt-4o-mini shuts down on January 14, 2027.
+# gpt-6-luna needs the Responses API to use tools (the locked langchain-openai
+# 1.1.7 uses Chat Completions unless asked). reasoning_effort="low" keeps the
+# agent fast and cheap, and still lets it decide well when to search.
+from langchain_openai import ChatOpenAI
+
+OPENAI_MODEL = "gpt-6-luna"
+
 router = APIRouter(prefix="/pdfs")
 
 def get_db():
@@ -105,7 +113,11 @@ def create_pdf_rag_agent(pdf_path: str):
 
     # Create and return the agent using LangChain 1.0 API
     agent = create_agent(
-        model="gpt-4o-mini",
+        model=ChatOpenAI(
+            model=OPENAI_MODEL,
+            use_responses_api=True,
+            reasoning_effort="low",
+        ),
         tools=[search_pdf],
         system_prompt="""You are a helpful assistant that answers questions about a PDF document.
         Use the search_pdf tool to find relevant information in the document.
@@ -139,7 +151,9 @@ async def ask_pdf(id: int, request: schemas.QuestionRequest, db: Session = Depen
         )
 
         # Extract the answer
-        answer = response["messages"][-1].content
+        # .text always returns a plain string. With the Responses API,
+        # .content is a list of content blocks that React cannot display.
+        answer = response["messages"][-1].text
 
         return {
             "pdf_id": id,
